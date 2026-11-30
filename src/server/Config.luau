@@ -40,8 +40,9 @@ Config.enforce = {
 
 Config.ban = {
 	honeypot = -1, -- seconds; -1 is permanent. Nothing in the game fires a decoy: whoever does is running a cheat
-	-- a player kicked `count` times within `window` seconds is banned, each time longer
-	repeat_ = { window = 86400, count = 3, durations = { 86400, 3 * 86400, 7 * 86400, 30 * 86400 } },
+	-- a player kicked `count` times within `window` seconds is banned, each time longer. enabled = false: kicks
+	-- only (a game starting out; decoys still ban); the kicks are still counted, so turning it on later counts them
+	repeat_ = { enabled = true, window = 86400, count = 3, durations = { 86400, 3 * 86400, 7 * 86400, 30 * 86400 } },
 	excludeAltAccounts = false, -- false: Roblox bans the alt accounts it links to them too
 	applyDeviceBlock = false,
 	displayReason = "Removed by the anti-cheat. If you think this is a mistake, appeal through the game's community.",
@@ -197,7 +198,8 @@ Config.pulse = {
 --   log(text)                              one line (the default prints it)
 --   alert(player, summary, flag)           staff should know (score at alertStaff)
 --   flag(player, flag)                     every flag
---   action(player, action, info)           a setback, kick or ban
+--   action(player, action, info)           a setback, kick or ban (info.enforced is false for a kick or ban that
+--                                          wasn't carried out: in Studio, or with kicks or bans off)
 Config.hooks = {}
 
 return Config

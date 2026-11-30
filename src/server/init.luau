@@ -43,7 +43,7 @@ local Pulse = require(script.Detectors.Pulse)
 
 local Vigil = {}
 Vigil.__index = Vigil
-Vigil.VERSION = "1.0.0"
+Vigil.VERSION = "1.1.0"
 Vigil.Schema = Schema
 Vigil.Config = Config -- the defaults (read only: pass changes to start)
 

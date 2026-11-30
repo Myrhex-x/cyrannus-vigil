@@ -74,6 +74,41 @@ return function(t)
 		expect.equal(bans[1].Duration, 86400)
 	end)
 
+	-- With the ban ladder off (a game starting out), a third kick is still only a kick.
+	t.test("kicks only when the ladder is off", function()
+		local vigil, bans = setup({ ban = { dataStore = false, repeat_ = { enabled = false } } })
+		local player = Helpers.fakePlayer()
+		vigil.enforcer.joined[player.UserId] = { kicks = { os.time() - 3600, os.time() - 60 } }
+		vigil:flag(player, "noclip", 150)
+		task.wait()
+		expect.equal(#bans, 0)
+		expect.equal(#player.kicks, 1)
+	end)
+
+	-- With the ladder off, a decoy still bans.
+	t.test("decoys still ban when the ladder is off", function()
+		local vigil, bans = setup({ ban = { dataStore = false, repeat_ = { enabled = false } } })
+		local player = Helpers.fakePlayer()
+		vigil:flag(player, "honeypot", 1000, { remote = "AdminRemotes.Ban" })
+		task.wait()
+		expect.equal(#bans, 1)
+	end)
+
+	-- A kick that isn't carried out (Studio) still tells the game, marked as not done.
+	t.test("Studio tells the game of a kick it didn't make", function()
+		local vigil = setup({ enforceInStudio = false })
+		local player = Helpers.fakePlayer()
+		vigil:flag(player, "teleport", 150)
+		local told
+		for _, e in ipairs(vigil.emits) do
+			if e.kind == "action" and e.args[2] == "kick" then
+				told = e.args[3]
+			end
+		end
+		expect.truthy(told)
+		expect.equal(told.enforced, false)
+	end)
+
 	-- Old kicks outside the window don't count towards a ban.
 	t.test("old kicks don't count", function()
 		local vigil, bans = setup()

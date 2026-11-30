@@ -13,8 +13,12 @@ to Vigil in `ServerScriptService.Security`.
   Vigil recognises server-side moves by itself.
 - **Trusted:** senior staff and the owner. Their level is read once when they join (reading it can wait on
   Roblox's group service), so Vigil never waits for it.
-- **Staff:** alerts, kicks and bans go to the game's staff log channel, and alerts reach every moderator in the
-  server as a toast.
+- **Removals:** kicks only at the start (the owner's choice, 30 November 2026): `ban.repeat_.enabled = false`, so
+  a third kick in a day is still a kick. Firing a decoy remote still bans for good.
+- **Staff:** alerts, kicks and bans go to `#anticheat-logs` on the Archive server, a channel of their own (the
+  game's log channel `anticheat`, forwarded by the website like every game log), and alerts reach every
+  moderator in the server as a toast. In Studio the would-be kicks are written too, marked as not done (Studio
+  prints game logs instead of sending them).
 - **Combat:** who killed someone comes from the game's hit log (the gun kit's culprit), with the creator tag as a
   fallback. The longest gun reaches 1,900 studs, so `combat.maxRange = 2000`.
 - **Query:** staff tools reach the running Vigil through a server-only BindableFunction,

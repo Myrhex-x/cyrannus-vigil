@@ -35,7 +35,7 @@ Vigil takes nothing a client says on trust. It watches what the server itself ca
 2. Noisy, low-certainty checks are **capped** per minute (line of sight, wall shots, the client tripwire...), so they can't remove anyone on their own.
 3. Movement flags also **set the player back** to the last place they stood legitimately, whatever the score. After a setback the player resumes from that spot with nothing in reserve, so a speed cheat ends up slower than fair play.
 4. At a score of 40, **staff are told** (your `alert` hook, at most once a minute a player).
-5. At 100, the player is **kicked**. The third kick within a day is a **ban** (1 day, then 3, 7, 30).
+5. At 100, the player is **kicked**. The third kick within a day is a **ban** (1 day, then 3, 7, 30), unless you start with kicks only (`ban.repeat_.enabled = false`): kicks are still counted, so the ladder counts them once you turn it on.
 6. Firing a **decoy remote** is a permanent ban at once.
 7. **Trusted** players (your staff) are logged, never set back, kicked or banned.
 8. In **Studio** nothing is kicked or banned unless `enforceInStudio` is on: flags, logs and setbacks only.
@@ -128,6 +128,7 @@ The settings most games touch:
 | `honeypots.folder` | AdminRemotes | Your game already has a folder with that name (Vigil never touches a folder it didn't make). |
 | `pulse.maxWalkSpeed` | 26 | Your client sets WalkSpeed higher than that. |
 | `trusted` | nil | Your staff should never be acted on. |
+| `ban.repeat_.enabled` | true | You want kicks only while you watch how it does on your game (decoy remotes still ban). |
 | `enforceInStudio` | false | You want to see kicks happen in Studio. |
 
 ### Hooks
@@ -137,7 +138,8 @@ hooks = {
 	log = function(text) end,                      -- every log line (default: print)
 	alert = function(player, summary, flag) end,   -- score reached alertStaff
 	flag = function(player, flag) end,             -- every flag: { detector, severity, added, score, info }
-	action = function(player, action, info) end,   -- "setback", "kick" or "ban"
+	action = function(player, action, info) end,   -- "setback", "kick" or "ban"; info.enforced is false
+	                                               -- for a kick or ban not carried out (Studio, or switched off)
 }
 ```
 
@@ -174,7 +176,7 @@ Argument specs for `guard`: `"any"`, `"nil"`, `"boolean"`, `"number"`, `"number[
 
 Vigil was built against Cyrannus (a roleplay game with a gun kit, dodges, dives, cover, ladders, sleeping, transit and a menu) and tested there in Studio playtests, as an ordinary untrusted player:
 
-**Fair play, no flags:** sprinting at the game's run speed, jumping, five dodges in a row into walls and benches, three dives, sitting by holding a prompt, climbing a 34-stud ladder, a 274-stud fall at 319 studs a second, standing on a wall's ledge, being moved by the server, and all of that again on a simulated bad 3G connection (371 ms ping, jitter and loss).
+**Fair play, no flags:** sprinting at the game's run speed, jumping, five dodges in a row into walls and benches, three dives, sitting by holding a prompt, climbing a 34-stud ladder, a 274-stud fall at 319 studs a second, falling into the void (the world destroys the body; a game whose Humanoids don't need their neck keeps them alive, and that isn't a broken character), standing on a wall's ledge, being moved by the server, and all of that again on a simulated bad 3G connection (371 ms ping, jitter and loss).
 
 **Cheats, caught:**
 
@@ -193,7 +195,7 @@ Vigil was built against Cyrannus (a roleplay game with a gun kit, dodges, dives,
 | WalkSpeed 100 on the client | Reported by the tripwire within one challenge |
 | Teleport on a 3G connection | Flagged once, set back, settled cleanly |
 
-The unit tests (74 cases) cover the scoring, the enforcement ladder, every movement check on a test rig (walls, corners, doors, lag catch-up, setbacks taken and refused), remotes, prompts, clicks and hits.
+The unit tests (79 cases) cover the scoring, the enforcement ladder, every movement check on a test rig (walls, corners, doors, lag catch-up, setbacks taken and refused), remotes, prompts, clicks and hits.
 
 ### Running the tests
 

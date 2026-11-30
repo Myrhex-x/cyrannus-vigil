@@ -164,6 +164,7 @@ function Enforcer:kick(player: Player, detector: string)
 	self:log(("kick %s for %s: %s"):format(Util.who(player), label(detector), summary))
 	if not (self.config.enforce.kick and self:enforcing()) then
 		self:log(("(not kicked: %s)"):format(self:enforcing() and "kicks are off" or "Studio"))
+		self.vigil:emit("action", player, "kick", { detector = detector, summary = summary, enforced = false })
 		record.score = 0
 		return
 	end
@@ -172,12 +173,12 @@ function Enforcer:kick(player: Player, detector: string)
 	local window = self.config.ban.repeat_
 	local known = self.joined[player.UserId] or {}
 	local n = kicksInWindow(known, now, window.window)
-	if self.config.enforce.ban and n >= window.count then
+	if self.config.enforce.ban and window.enabled ~= false and n >= window.count then
 		local seconds = window.durations[math.min((known.bans or 0) + 1, #window.durations)]
 		self:ban(player, seconds, detector, ("%d kicks in %d hours, the last for %s: %s"):format(n, window.window // 3600, label(detector), summary), now)
 		return
 	end
-	self.vigil:emit("action", player, "kick", { detector = detector, summary = summary })
+	self.vigil:emit("action", player, "kick", { detector = detector, summary = summary, enforced = true })
 	player:Kick(("Removed by the anti-cheat: %s. If this was a mistake, just rejoin. Repeated removals lead to a ban."):format(label(detector)))
 	task.spawn(function()
 		self:updateRecord(player.UserId, function(r)
@@ -199,11 +200,12 @@ function Enforcer:ban(player: Player, seconds: number, detector: string, private
 	self:log(("ban %s for %s (%s): %s; %s"):format(Util.who(player), seconds < 0 and "good" or ("%d h"):format(seconds // 3600), label(detector), private, summary))
 	if not (self.config.enforce.ban and self:enforcing()) then
 		self:log(("(not banned: %s)"):format(self:enforcing() and "bans are off" or "Studio"))
+		self.vigil:emit("action", player, "ban", { detector = detector, seconds = seconds, private = private, enforced = false })
 		record.acted = false
 		record.score = 0
 		return
 	end
-	self.vigil:emit("action", player, "ban", { detector = detector, seconds = seconds, private = private })
+	self.vigil:emit("action", player, "ban", { detector = detector, seconds = seconds, private = private, enforced = true })
 	local config = self.config.ban
 	local userId = player.UserId
 	if player.Parent then

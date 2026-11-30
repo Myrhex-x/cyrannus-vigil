@@ -527,10 +527,16 @@ function Movement:step(t, now: number)
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	local root = humanoid and humanoid.RootPart or character:FindFirstChild("HumanoidRootPart")
 	if not humanoid or not root or not root:IsA("BasePart") then
-		-- it was alive with both: a client took them away (to dodge damage and these checks)
-		if config.integrity and t.alive and (not t.integrityAt or now - t.integrityAt >= 5) then
+		-- it was alive with both and the rest of the body is still here: a client took them away (to dodge damage
+		-- and these checks). Not when the body went with them: the world destroys whatever falls past
+		-- FallenPartsDestroyHeight, and a game whose Humanoids don't need their neck leaves the Humanoid alive.
+		local missing = humanoid and "root" or "Humanoid"
+		local head = character:FindFirstChild("Head")
+		local intact = if missing == "root" then head ~= nil and head:IsA("BasePart") else root ~= nil
+		local fell = t.lastY ~= nil and t.lastY < Workspace.FallenPartsDestroyHeight + 200
+		if config.integrity and t.alive and intact and not fell and (not t.integrityAt or now - t.integrityAt >= 5) then
 			t.integrityAt = now
-			self.vigil:flag(player, "integrity", config.severity.integrity, { missing = humanoid and "root" or "Humanoid" })
+			self.vigil:flag(player, "integrity", config.severity.integrity, { missing = missing })
 		end
 		t.last = nil
 		return
@@ -542,6 +548,7 @@ function Movement:step(t, now: number)
 	end
 	t.alive = true
 	t.humanoid = humanoid
+	t.lastY = root.Position.Y
 	self:bindRoot(t, root)
 
 	local vigil = self.vigil

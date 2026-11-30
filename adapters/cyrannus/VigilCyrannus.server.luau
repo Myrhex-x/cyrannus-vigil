@@ -8,8 +8,11 @@
 	           acted on. Read once when they join (Core can wait on Roblox), so Vigil never waits for it.
 	exempt     down (Caido) or cuffed (Algemado): others move them; the server's own moves (teleports, transit,
 	           sleep, the menu) are seen by Vigil itself
-	staff      alerts, kicks and bans go to the staff log channel (Admin > GameLogs "staff") and, as a toast,
-	           to every moderator in the server
+	removals   kicks only, at the start (the owner, 30 November 2026): the third kick in a day is not a ban
+	           (ban.repeat_.enabled = false; kicks are still counted). Firing a decoy remote still bans.
+	staff      alerts, kicks and bans go to #anticheat-logs on the Archive server (Admin > GameLogs channel
+	           "anticheat") and alerts, as a toast, to every moderator in the server. A kick Studio didn't
+	           make is written too, marked as such (GameLogs prints in Studio, so nothing reaches Discord)
 	combat     who killed someone: GameLogs.lastHit (the gun kit's culprit), else the creator tag; the longest
 	           gun (the sniper) reaches 1900 studs
 	pulse      the client's WalkSpeed tops out at the run (20) and the cover and crouch speeds below it
@@ -22,6 +25,7 @@ local Players = game:GetService("Players")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Vigil = require(script.Parent:WaitForChild("Vigil"))
+local Enforcer = require(script.Parent.Vigil:WaitForChild("Enforcer")) -- for its plain reasons ("passing through walls")
 local Admin = ServerScriptService:WaitForChild("Admin")
 local GameLogs = require(Admin:WaitForChild("GameLogs"))
 local Staff = Admin:WaitForChild("Staff")
@@ -64,7 +68,14 @@ local function stance(character: Model, name: string): boolean
 	return value ~= nil and value:IsA("BoolValue") and value.Value
 end
 
+local function line(player, text)
+	GameLogs.add("anticheat", ("%s %s"):format(GameLogs.who(player), text))
+end
+
 Vigil.start({
+	ban = {
+		repeat_ = { enabled = false }, -- kicks only at the start; decoys still ban
+	},
 	trusted = function(player)
 		return (levels[player] or 0) >= StaffConfig.SENIOR
 	end,
@@ -95,17 +106,20 @@ Vigil.start({
 	},
 	hooks = {
 		alert = function(player, summary)
-			GameLogs.add("staff", "[Vigil] watch " .. summary)
+			line(player, "to watch: " .. (summary:match(": (.*)$") or summary))
 			for _, member in ipairs(staffInServer()) do
 				Kit.tell(member, ("Anti-cheat: %s is doing what fair play can't (%s)."):format(player.DisplayName, summary:match(": (.*)$") or summary), "info")
 			end
 		end,
 		action = function(player, action, info)
+			info = info or {}
+			local done = info.enforced ~= false
 			if action == "kick" then
-				GameLogs.add("staff", ("[Vigil] kicked %s: %s"):format(GameLogs.who(player), tostring(info and info.summary)))
+				line(player, ("%s for %s: %s"):format(done and "kicked" or "would have been kicked (Studio)", Enforcer.label(info.detector or "?"), tostring(info.summary)))
 			elseif action == "ban" then
-				local seconds = info and info.seconds or 0
-				GameLogs.add("staff", ("[Vigil] banned %s %s: %s"):format(GameLogs.who(player), seconds < 0 and "for good" or ("for %d h"):format(seconds // 3600), tostring(info and info.private)))
+				local seconds = info.seconds or 0
+				local length = seconds < 0 and "for good" or ("for %d h"):format(seconds // 3600)
+				line(player, ("%s %s: %s"):format(done and "banned" or "would have been banned (Studio)", length, tostring(info.private)))
 			end
 		end,
 	},

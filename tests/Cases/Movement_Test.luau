@@ -238,6 +238,31 @@ return function(t)
 		end)
 	end)
 
+	-- A root taken away from a live body that is still there is a broken character.
+	t.test("a body without its root is flagged", function()
+		run(nil, function(env)
+			env.walk(Vector3.new(1, 0, 0), 3)
+			env.root:Destroy() -- the head stays (its weld went with the root)
+			env.now += 0.1
+			env.movement:step(env.t, env.now)
+			expect.equal(env.vigil:count("integrity"), 1)
+		end)
+	end)
+
+	-- A body the world destroyed (fallen into the void) takes its root with it: not a cheat.
+	t.test("a body gone into the void is not flagged", function()
+		run(nil, function(env)
+			env.walk(Vector3.new(1, 0, 0), 3)
+			env.model.Head:Destroy()
+			env.root:Destroy()
+			for _ = 1, 20 do
+				env.now += 0.1
+				env.movement:step(env.t, env.now)
+			end
+			expect.equal(env.vigil:count("integrity"), 0)
+		end)
+	end)
+
 	-- Words of a name, for the passable check.
 	t.test("words split CamelCase, digits and underscores", function()
 		local Movement = Helpers.require("Movement")

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.0 (2026-11-30)
+
+- `ban.repeat_.enabled`: false keeps a game on kicks only while it starts out (the decoys still ban); kicks are
+  still counted, so the ladder counts them once it is turned on.
+- The `action` hook hears of kicks and bans that weren't carried out too (Studio, or switched off), with
+  `info.enforced = false`, so a game can log what would have happened.
+- A body the world destroyed (fallen past FallenPartsDestroyHeight) is no longer a broken character: `integrity`
+  needs the rest of the body to still be there, and never follows a fall into the void. Found in a playtest: a game
+  whose Humanoids don't need their neck keeps a body-less player alive, and Vigil flagged them every 5 seconds.
+- The Cyrannus adapter: kicks only for now, and every alert, kick and ban written to its own log channel.
+- 79 unit tests.
+
 ## 1.0.0 (2026-11-30)
 
 The first release.

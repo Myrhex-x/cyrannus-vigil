@@ -1,0 +1,6 @@
+{
+	"name": "Vigil",
+	"tree": {
+		"$path": "src/server"
+	}
+}

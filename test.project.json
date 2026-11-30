@@ -1,0 +1,16 @@
+{
+	"name": "Vigil tests",
+	"tree": {
+		"$className": "DataModel",
+		"ServerScriptService": {
+			"Vigil": {
+				"$path": "src/server"
+			}
+		},
+		"ServerStorage": {
+			"UnitTest": {
+				"$path": "tests"
+			}
+		}
+	}
+}

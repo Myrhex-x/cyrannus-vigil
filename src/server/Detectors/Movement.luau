@@ -10,7 +10,10 @@
 	  catch-up at walking pace, so a laggy player isn't punished for arriving late; standing still earns nothing.
 	- climbing: the same for upward distance (a jump's launch, a climb, stairs).
 	- flying: off the ground for longer than any jump, without falling.
-	- high jumps: higher than the Humanoid can jump (from its JumpPower or JumpHeight), plus a tolerance.
+	- high jumps: higher than the Humanoid can jump (from its JumpPower or JumpHeight, as high as a body really
+	  goes), plus a tolerance. A body can push off something on the way up between two checks (a crate, a
+	  trench's edge, a step it ran up), so before a jump counts it is measured again from the highest surface its
+	  feet passed over on the way.
 	- walls: each move is cast both ways from the last spot that wasn't inside anything. It went through a wall
 	  when it entered one face and came out of the opposite one deep enough (cutting a corner meets two faces at
 	  an angle, so it never counts), or when it ended inside something solid. Doors and gates (by name, tag or
@@ -36,8 +39,15 @@
 
 	On a violation the player is put back where they last stood legitimately (a setback) and the flag goes to the
 	ledger. The setback waits for the client to take it: positions it sent before the setback reached it are
-	expected and ignored, and only a client that still isn't there after the round trip and setbackWait is
-	refusing.
+	expected and ignored. A player still holding a key walks on from the spot as soon as it arrives, so the spot
+	counts as taken while the client is within a fair walk of it (for the time it has had since the setback could
+	reach it); only a client still outside that after the round trip and setbackWait is refusing. The checks then
+	go on from where the client is: that walk was fair and doesn't count, and only a bad connection's unevenness
+	is kept in reserve. For setbackHold seconds after that, the spot stays where a new violation puts the player
+	back, so a cheat that carries on goes back there each time, not to where it had got to. (Until 1.2.0 the checks
+	went on from the spot with nothing in reserve, so the few studs a player walked while the setback was on its
+	way read as one impossible step, which set them back again: a player on a slow connection was put back over and
+	over until the score removed them.)
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -57,6 +67,16 @@ local DOWN_OFFSETS = {
 	Vector3.new(0, 0, 0.9),
 	Vector3.new(0, 0, -0.9),
 }
+
+-- under a body in the air: its middle and the edges of its footprint
+local PATH_OFFSETS = {
+	Vector3.zero,
+	Vector3.new(1.2, 0, 0),
+	Vector3.new(-1.2, 0, 0),
+	Vector3.new(0, 0, 1.2),
+	Vector3.new(0, 0, -1.2),
+}
+local MAX_PATH = 60 -- positions kept for one time in the air (six seconds of checks)
 
 -- the words of a name, lower case: "BlastDoor" is blast + door, "door_frame2" door + frame, "Outdoors" outdoors
 local function words(name: string): { [string]: boolean }
@@ -200,14 +220,38 @@ function Movement:tick()
 	end
 end
 
+-- how high the Humanoid's own jump lifts its root. A body goes higher than JumpPower^2 / (2 * gravity) says
+-- (Config.movement.jumpPowerScale)
 function Movement:jumpHeight(humanoid: Humanoid): number
 	if self.config.jumpHeight then
 		return self.config.jumpHeight
 	end
 	if humanoid.UseJumpPower then
-		return humanoid.JumpPower ^ 2 / (2 * Workspace.Gravity)
+		return humanoid.JumpPower ^ 2 / (2 * Workspace.Gravity) * (self.config.jumpPowerScale or 1)
 	end
 	return humanoid.JumpHeight
+end
+
+-- the highest surface a body in the air could have pushed off: for each stretch between two checks, rays straight
+-- down through the levels its feet passed, under its middle and the edges of its footprint (nil: nothing)
+function Movement:pathSupport(t, path: { Vector3 }, standing: number): number?
+	local params = self:groundParams(t)
+	local best = nil
+	for i = 1, #path - 1 do
+		local a, b = path[i], path[i + 1]
+		local top = math.max(a.Y, b.Y) - standing + 0.5
+		local bottom = math.min(a.Y, b.Y) - standing - 0.5
+		for _, share in ipairs({ 0, 0.5, 1 }) do
+			local p = a:Lerp(b, share)
+			for _, offset in ipairs(PATH_OFFSETS) do
+				local r = Workspace:Raycast(Vector3.new(p.X + offset.X, top, p.Z + offset.Z), Vector3.new(0, bottom - top, 0), params)
+				if r and (best == nil or r.Position.Y > best) then
+					best = r.Position.Y
+				end
+			end
+		end
+	end
+	return best
 end
 
 -- from the root's centre down to the feet
@@ -479,6 +523,7 @@ function Movement:reset(t, now: number)
 	t.air = nil
 	t.stallSince = nil
 	t.spins = 0
+	t.holdAnchorUntil = nil
 	t.anchor = root.CFrame
 	local ground = self:probe(t, root.Position)
 	if ground.hit then
@@ -489,17 +534,24 @@ function Movement:reset(t, now: number)
 	end
 end
 
--- after a setback the client took: carry on from the spot it was put back on, with nothing in reserve (so
--- whatever it moved since counts, and a cheat gains nothing from the back and forth)
-function Movement:resume(t, now: number, from: Vector3)
+-- after a setback the client took: carry on from where it is now. What it walked since it took the setback was a
+-- fair walk (that is what taking it means) and doesn't count; what it does next does, with only `reserve` for a
+-- bad connection's uneven updates, so a cheat that carries on is caught again at once, and put back on the same
+-- spot (Config.movement.setbackHold). Walls are judged from the spot it was put back on. (Until 1.2.0 the checks
+-- went on from the spot with nothing in reserve, and the few studs a player walked while the setback was on its
+-- way set them back again, over and over.)
+function Movement:resume(t, now: number, pos: Vector3, spot: Vector3, reserve: number)
 	local root = t.root
-	t.last = { pos = from, t = now, vel = root.AssemblyLinearVelocity }
-	t.clear = from
+	t.last = { pos = pos, t = now, vel = root.AssemblyLinearVelocity }
+	t.clear = spot
 	t.insideSince = nil
-	t.budgetH = 0
+	t.budgetH = reserve
+	t.holdAnchorUntil = now + (self.config.setbackHold or 0) -- a new violation meanwhile goes back to the spot
 	t.air = nil
 	t.stallSince = nil
 	t.spins = 0
+	local ground = self:probe(t, pos)
+	t.groundY = if ground.hit then ground.y else pos.Y - self:standing(t)
 end
 
 function Movement:verticalSpeed(t, now: number, y: number): number
@@ -588,14 +640,23 @@ function Movement:step(t, now: number)
 		return
 	end
 
-	-- after a setback: wait for the client to take it (what it sent before it got it is still arriving)
+	-- after a setback: wait for the client to take it (what it sent before it got it is still arriving). A player
+	-- still holding a key walks on as soon as it arrives: the spot is taken while the client is within a fair walk
+	-- of it, for the longest it can have had since the setback reached it
 	if t.awaiting then
 		local a = t.awaiting
-		if now >= a.earliest and (pos - a.position).Magnitude <= 5 then
+		local ping = Util.ping(player)
+		local free = math.max(0, now - a.at - ping)
+		local rate = math.max(config.walkSpeed, humanoid.WalkSpeed) * (1 + config.tolerance)
+		local away = pos - a.position
+		local taken = Util.flat(away).Magnitude <= 5 + rate * free
+			and away.Y <= 5 + config.climbReserve + config.climbRate * free
+			and -away.Y <= 5 + Workspace.Gravity * free * free / 2
+		if now >= a.earliest and taken then
 			a.seen += 1
 			if a.seen >= 2 then
 				t.awaiting = nil
-				self:resume(t, now, a.position)
+				self:resume(t, now, pos, a.position, config.burst / 4 + rate * ping * config.pingShare)
 			end
 		else
 			a.seen = 0
@@ -698,15 +759,27 @@ function Movement:step(t, now: number)
 		t.groundY = ground.hit and ground.y or (pos.Y - standing)
 	else
 		if not t.air then
-			t.air = { since = now, from = t.groundY or (pos.Y - standing), apex = pos.Y }
+			-- (the path starts at the last check on the ground: the take-off is between it and this one)
+			t.air = { since = now, from = t.groundY or (pos.Y - standing), apex = pos.Y, path = { t.last.pos } }
 		end
 		local air = t.air
+		if #air.path < MAX_PATH then
+			table.insert(air.path, pos)
+		end
 		air.apex = math.max(air.apex, pos.Y)
 		local rise = air.apex - standing - air.from
 		local allowed = (self:jumpHeight(humanoid) + config.jumpTolerance) * factor
 		if not air.flaggedJump and rise > allowed then
-			air.flaggedJump = true
-			table.insert(violations, { "highJump", config.severity.highJump, { rise = Util.round(rise), allowed = Util.round(allowed) } })
+			-- pushed off something on the way up (a crate, a trench's edge) between two checks: measured from there
+			local support = self:pathSupport(t, air.path, standing)
+			if support and support > air.from then
+				air.from = support
+				rise = air.apex - standing - support
+			end
+			if rise > allowed then
+				air.flaggedJump = true
+				table.insert(violations, { "highJump", config.severity.highJump, { rise = Util.round(rise), allowed = Util.round(allowed) } })
+			end
 		end
 		local vy = self:verticalSpeed(t, now, pos.Y)
 		if now - air.since > config.airTime * (loose and 2 or 1) and vy > config.fallingSpeed then
@@ -753,7 +826,7 @@ function Movement:step(t, now: number)
 		self:violate(t, now, violations, false)
 		return
 	end
-	if not t.insideSince then
+	if not t.insideSince and now >= (t.holdAnchorUntil or 0) then
 		t.anchor = root.CFrame
 		if ground.hit then
 			t.groundAnchor = root.CFrame
@@ -804,6 +877,7 @@ function Movement:setback(t, target: CFrame?, now: number)
 	local tries = (t.awaiting and t.awaiting.tries or 0) + 1
 	t.awaiting = {
 		position = target.Position,
+		at = now,
 		earliest = now + 2 * ping + 0.1,
 		deadline = now + self.config.setbackWait + 2 * ping + 0.1,
 		tries = tries,

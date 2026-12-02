@@ -53,9 +53,16 @@ Vigil.observeHit(by, humanoid, tool and tool.Name or what, hitpos)
   and one stepping into a locker bay was "inside a wall". Vigil now confirms every ground and wall verdict
   against the physics shapes.
 - **Setbacks:** a speed cheat that was set back again and again still averaged 28 studs a second against the fair
-  20. After a setback the player now resumes from the setback spot with nothing in reserve; the same cheat
-  managed 16.
+  20. From 1.0.0 the player resumed from the setback spot with nothing in reserve; the same cheat managed 16
+  (1.2.0 changed how a player resumes: see the trench kick below).
 - **Floods:** a remote flooded at 2,400 calls a second was missed, because a call let through by the bucket
   restarted the flood timer. The timer now only resets after a second without refusals.
 - **Server state:** the server does see a character's Humanoid state (Running, Climbing, Swimming) once the
   player has deployed; in the menu it's None on both sides.
+- **The trench kick (1.2.0):** on a live server a player running and jumping round a bunker in the trenches was
+  kicked for "moving too fast" (speed x13, highJump x4). A running jump off a crate or out of a trench rose 9.2
+  studs against the 8.9 allowed, and resuming from the setback spot with nothing in reserve turned the studs
+  walked while the setback was on its way into one impossible step, so each setback caused the next. Jumps are
+  now measured at their real height and from the highest surface the feet passed over; after a setback the checks
+  go on from where the player is, with a little kept in reserve for lag, and for a second after it a new
+  violation sends a cheat back to the same spot (WalkSpeed 60 made 90 studs in 5 s against a fair 100).

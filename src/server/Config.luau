@@ -84,7 +84,12 @@ Config.movement = {
 	teleportStuds = 40, -- a move this far beyond what was allowed is a teleport, not speed
 	-- highest jump: from the server Humanoid (JumpPower or JumpHeight) unless set; plus the tolerance
 	jumpHeight = nil,
-	jumpTolerance = 2.5,
+	-- a body's root rises higher than JumpPower^2 / (2 * gravity): with JumpPower 50 an R15 body's root rose 7.5
+	-- studs in Studio where the formula says 6.4 (Roblox itself pairs JumpPower 50 with a JumpHeight of 7.2)
+	jumpPowerScale = 1.18,
+	-- studs over that before a jump counts. 2.5 until 1.2.0: a fair running jump out of a trench, off its edge,
+	-- rose 10 studs, and jumps off crates and barrels 9.2 against the 8.9 allowed
+	jumpTolerance = 3.5,
 	climbRate = 60, -- upward studs a second (a jump leaves the ground near 50)
 	climbReserve = 9, -- upward studs at once
 	airTime = 1.4, -- seconds off the ground without falling before it is flying
@@ -102,6 +107,9 @@ Config.movement = {
 	graceServerMove = 1.5,
 	graceSeat = 1.5,
 	setbackWait = 0.6, -- after a setback: seconds (plus the round trip) for the client to take it before it's refusing
+	-- after a setback the client took: seconds in which the spot it was put back on stays where a new violation puts
+	-- it back (a cheat that carries on goes back there again, not to where it had got to; fair play never notices)
+	setbackHold = 1,
 	-- states in which the body is thrown about (ragdolls, explosions), and PlatformStand: the limits loosen for at
 	-- most looseMax seconds (a client can claim these states itself)
 	looseStates = { "Ragdoll", "Physics", "FallingDown" },

@@ -1,7 +1,9 @@
 -- Tests for Vigil > Detectors > Movement, on a test rig standing on a floor far from the map.
 -- Each case moves the rig's root the way a client would report it and runs the check ten times a second.
 -- Covers fair walking and sprinting, lag catch-up, speed, teleports, flying, walls (through, into, a corner,
--- a door), setbacks taken and refused, the game's own moves and exemptions.
+-- a door), setbacks taken and refused, walking on after a setback (on a slow connection too) and a speed cheat
+-- carrying on after one (caught again, and put back on the same spot), jumps off a crate and out of a trench,
+-- super jumps, the game's own moves and exemptions.
 return function(t)
 	local Helpers = require(script.Parent.Parent.Helpers)
 	local expect = t.expect
@@ -192,6 +194,142 @@ return function(t)
 				env.at(away)
 			end
 			expect.truthy(env.vigil:count("refused") >= 1)
+		end)
+	end)
+
+	-- A player still holding a key walks on from the setback's spot as soon as it reaches them. That walk is fair:
+	-- no speed, no refusal, no second setback. (Until 1.2.0 the studs walked while the setback was on its way read
+	-- as one impossible step, which set the player back again, over and over.)
+	t.test("walking on after a setback is fair", function()
+		run({ movement = { walkSpeed = 20 } }, function(env)
+			env.walk(Vector3.new(1, 0, 0), 10)
+			env.at(env.root.Position + Vector3.new(60, 0, 0)) -- one illegal hop: flagged and set back
+			local target = env.t.awaiting.position
+			local flagsAfter = #env.vigil.flags
+			-- the client walks on from the illegal spot until the setback reaches it...
+			local stale = env.root.Position
+			for _ = 1, 2 do
+				stale += Vector3.new(1, 0, 0)
+				env.at(stale, 0.1, Vector3.new(10, 0, 0))
+			end
+			-- ...then from the spot, at 10 studs a second
+			local p = target + Vector3.new(0.5, 0, 0)
+			for _ = 1, 30 do
+				env.at(p, 0.1, Vector3.new(10, 0, 0))
+				p += Vector3.new(1, 0, 0)
+			end
+			expect.equal(env.t.awaiting, nil)
+			expect.equal(#env.vigil.flags, flagsAfter)
+		end)
+	end)
+
+	-- The same at a run, on a slow connection (350 ms): the client is never within five studs of the spot by the
+	-- time the server can tell it took it, and that is fair too.
+	t.test("running on after a setback on a slow connection is fair", function()
+		run({ movement = { walkSpeed = 20 } }, function(env)
+			env.player.GetNetworkPing = function()
+				return 0.35
+			end
+			env.walk(Vector3.new(2, 0, 0), 10)
+			env.at(env.root.Position + Vector3.new(60, 0, 0))
+			local target = env.t.awaiting.position
+			local flagsAfter = #env.vigil.flags
+			local stale = env.root.Position
+			for _ = 1, 3 do
+				stale += Vector3.new(2, 0, 0)
+				env.at(stale, 0.1, Vector3.new(20, 0, 0))
+			end
+			local p = target + Vector3.new(1, 0, 0)
+			for _ = 1, 40 do
+				env.at(p, 0.1, Vector3.new(20, 0, 0))
+				p += Vector3.new(2, 0, 0)
+			end
+			expect.equal(env.t.awaiting, nil)
+			expect.equal(#env.vigil.flags, flagsAfter)
+		end)
+	end)
+
+	-- A speed cheat that takes the setback and carries on (30 studs a second where a fair run is 20) is caught again
+	-- within the second: the walk it is forgiven is a fair one, and nothing more is kept in reserve.
+	t.test("a speed cheat that carries on after a setback is caught again", function()
+		run({ movement = { walkSpeed = 20 } }, function(env)
+			env.walk(Vector3.new(2, 0, 0), 10)
+			env.at(env.root.Position + Vector3.new(60, 0, 0))
+			local target = env.t.awaiting.position
+			local before = #env.vigil.flags
+			local p = target
+			for _ = 1, 12 do
+				p += Vector3.new(3, 0, 0)
+				env.at(p, 0.1, Vector3.new(30, 0, 0))
+			end
+			expect.truthy(#env.vigil.flags > before)
+		end)
+	end)
+
+	-- A cheat that takes the setback, walks on fairly until the checks go on, then speeds up, is put back on the same
+	-- spot, not where it had got to (Config.movement.setbackHold).
+	t.test("a cheat that speeds up after a setback goes back to the same spot", function()
+		run({ movement = { walkSpeed = 20 } }, function(env)
+			env.walk(Vector3.new(2, 0, 0), 10)
+			env.at(env.root.Position + Vector3.new(60, 0, 0))
+			local spot = env.t.awaiting.position
+			local p = spot
+			for _ = 1, 6 do
+				p += Vector3.new(2, 0, 0)
+				env.at(p, 0.1, Vector3.new(20, 0, 0))
+			end
+			expect.equal(env.t.awaiting, nil)
+			for _ = 1, 6 do
+				p += Vector3.new(4, 0, 0)
+				env.at(p, 0.1, Vector3.new(40, 0, 0))
+			end
+			expect.truthy(env.t.awaiting ~= nil)
+			expect.truthy((env.t.awaiting.position - spot).Magnitude < 1)
+		end)
+	end)
+
+	-- A running jump that steps onto a crate between two checks and goes up off it is measured from the crate's
+	-- top, not from the floor it left: 12 studs over the floor, 7.5 over the crate.
+	t.test("a jump off a crate is fair", function()
+		run({ movement = { walkSpeed = 20 } }, function(env)
+			local o = env.box.origin
+			env.box.wall("Crate", CFrame.new(o + Vector3.new(3, 2.25, 0)), Vector3.new(2, 4.5, 2))
+			env.at(o + Vector3.new(-0.5, FEET, 0), 0.1, Vector3.new(20, 0, 0))
+			env.at(o + Vector3.new(1.5, FEET, 0), 0.1, Vector3.new(20, 0, 0))
+			-- the feet over the floor at each check: up the crate and off it, past its far side, and down
+			local x = 1.5
+			for _, feet in ipairs({ 7.5, 10, 11.5, 12, 11.5, 10, 7.5, 3.5, 0 }) do
+				x += 2
+				env.at(o + Vector3.new(x, FEET + feet, 0), 0.1, Vector3.new(20, 0, 0))
+			end
+			expect.equal(env.vigil:count("highJump"), 0)
+		end)
+	end)
+
+	-- A running jump out of a trench, off its edge, rose 10 studs over the trench's floor in a playtest, and nothing
+	-- under its path showed at a check. Within the tolerance (a plain jump with JumpPower 50 rises 7.5).
+	t.test("a 10-stud jump is within the tolerance", function()
+		run({ movement = { walkSpeed = 20 } }, function(env)
+			local o = env.box.origin
+			env.at(o + Vector3.new(0, FEET, 0), 0.1, Vector3.new(16, 0, 0))
+			local x = 0
+			for _, feet in ipairs({ 4.5, 7.5, 9.3, 10, 9.3, 7.5, 4.5, 0 }) do
+				x += 1.6
+				env.at(o + Vector3.new(x, FEET + feet, 0), 0.1, Vector3.new(16, 0, 0))
+			end
+			expect.equal(env.vigil:count("highJump"), 0)
+		end)
+	end)
+
+	-- A jump four times the Humanoid's height is still caught.
+	t.test("a super jump is caught", function()
+		run(nil, function(env)
+			local o = env.box.origin
+			env.at(o + Vector3.new(0, FEET, 0))
+			for _, feet in ipairs({ 8, 15, 21, 26, 29, 30, 29 }) do
+				env.at(o + Vector3.new(0, FEET + feet, 0), 0.1, Vector3.new(0, 30, 0))
+			end
+			expect.truthy(env.vigil:count("highJump") >= 1)
 		end)
 	end)
 

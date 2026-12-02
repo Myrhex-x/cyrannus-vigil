@@ -33,7 +33,7 @@ Vigil takes nothing a client says on trust. It watches what the server itself ca
 
 1. A failed check is a **flag** with a severity. A player's **score** is the sum of their flags, fading at 0.5 a second, so a one-off mistake is gone in seconds and cheating isn't.
 2. Noisy, low-certainty checks are **capped** per minute (line of sight, wall shots, the client tripwire...), so they can't remove anyone on their own.
-3. Movement flags also **set the player back** to the last place they stood legitimately, whatever the score. After a setback the player resumes from that spot with nothing in reserve, so a speed cheat ends up slower than fair play.
+3. Movement flags also **set the player back** to the last place they stood legitimately, whatever the score. A player who keeps walking once the setback reaches them isn't flagged for that walk, however slow their connection; a cheat that carries on is caught again within the second and put back on the same spot, so a speed cheat ends up slower than fair play.
 4. At a score of 40, **staff are told** (your `alert` hook, at most once a minute a player).
 5. At 100, the player is **kicked**. The third kick within a day is a **ban** (1 day, then 3, 7, 30), unless you start with kicks only (`ban.repeat_.enabled = false`): kicks are still counted, so the ladder counts them once you turn it on.
 6. Firing a **decoy remote** is a permanent ban at once.
@@ -121,6 +121,7 @@ The settings most games touch:
 | --- | --- | --- |
 | `movement.walkSpeed` | 16 | Players sprint faster (Vigil also uses the server Humanoid's WalkSpeed if higher). |
 | `movement.burst` | 14 | A dash or dive covers more than 14 extra studs at once. |
+| `movement.jumpTolerance` | 3.5 | Players get higher than their own jump plus 3.5 studs without anything to push off (a launch pad: or call `Vigil.authorize` there). |
 | `movement.exempt` | nil | Some states move players for them: `function(player, character, humanoid) return reason or nil end` (downed, cuffed, carried). |
 | `movement.passable` | Door, Gate | Other things players walk through (by name word, the `VigilPassable` tag or attribute). |
 | `combat.maxRange` | 1500 | Your longest weapon reaches further. |
@@ -183,7 +184,7 @@ Vigil was built against Cyrannus (a roleplay game with a gun kit, dodges, dives,
 | Cheat | Result |
 | --- | --- |
 | Teleport 120 studs up / 300 studs sideways | Flagged and set back within a quarter of a second |
-| Speed hack (WalkSpeed 60) | Flagged every half second; covered 80 studs in 5 s against a fair sprinter's 100 |
+| Speed hack (WalkSpeed 60) | Flagged every 0.8 s and put back on the same spot each time; covered 90 studs in 5 s against a fair sprinter's 100 |
 | Fly (BodyVelocity) | Flagged and put back on the ground after 1.5 s |
 | Noclip through a 9-stud wall | Flagged ten times in 4 s, never got through, kick score reached |
 | Super jump | Flagged and set back |
@@ -195,7 +196,9 @@ Vigil was built against Cyrannus (a roleplay game with a gun kit, dodges, dives,
 | WalkSpeed 100 on the client | Reported by the tripwire within one challenge |
 | Teleport on a 3G connection | Flagged once, set back, settled cleanly |
 
-The unit tests (79 cases) cover the scoring, the enforcement ladder, every movement check on a test rig (walls, corners, doors, lag catch-up, setbacks taken and refused), remotes, prompts, clicks and hits.
+**1.2.0, from a real kick:** a player in the Cyrannus trenches was removed for "moving too fast" (speed x13, highJump x4) while running and jumping round a bunker, a barrel and crates. A running jump off a crate or out of a trench rose 9.2 studs against the 8.9 allowed (a plain jump with JumpPower 50 already rises 7.5, not the 6.4 the formula says), and each setback started a loop: the studs a player walked while the setback was on its way read as one impossible step. Replayed after the fix: 24 seconds of running and jumping through that trench (about 70 jumps), no flags; one illegal hop, then walking on at 4G (120 ms) or running on at 3G (390 ms), one flag for the hop and none after; a super jump and WalkSpeed 40 and 60 still caught.
+
+The unit tests (86 cases) cover the scoring, the enforcement ladder, every movement check on a test rig (walls, corners, doors, lag catch-up, setbacks taken and refused, walking on after a setback on a slow connection, a speed cheat carrying on after one, jumps off a crate and out of a trench, super jumps), remotes, prompts, clicks and hits.
 
 ### Running the tests
 
